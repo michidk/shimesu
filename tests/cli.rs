@@ -90,3 +90,19 @@ fn site_delete_noninteractive_without_yes_is_a_usage_error() {
     assert_eq!(error["error_category"], "usage");
     assert_eq!(error["exit_code"], 2);
 }
+
+#[test]
+fn skill_install_works_without_an_installation() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    shimesu()
+        .args(["skill", "install", "--json", "--dir"])
+        .arg(temp.path())
+        .env("XDG_CONFIG_HOME", temp.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"installed\""));
+
+    let written = std::fs::read_to_string(temp.path().join("shimesu/SKILL.md"))
+        .expect("skill should be written");
+    assert!(written.starts_with("---\nname: shimesu\n"));
+}

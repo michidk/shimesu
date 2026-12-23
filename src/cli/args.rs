@@ -60,6 +60,23 @@ pub enum Commands {
         #[arg(long, short)]
         site: Option<String>,
     },
+
+    /// Install or print the bundled agent skill (SKILL.md) for AI coding agents
+    #[command(subcommand)]
+    Skill(SkillCommands),
+}
+
+#[derive(Subcommand, Debug, PartialEq, Eq)]
+pub enum SkillCommands {
+    /// Write SKILL.md to ~/.agents/skills/shimesu and ~/.claude/skills/shimesu
+    Install {
+        /// Skills root to install into instead of the defaults (repeatable)
+        #[arg(long = "dir")]
+        dirs: Vec<std::path::PathBuf>,
+    },
+
+    /// Print SKILL.md to stdout
+    Show,
 }
 
 #[derive(Subcommand, Debug, PartialEq, Eq)]

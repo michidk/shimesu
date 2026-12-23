@@ -12,6 +12,7 @@ mod data_plane;
 pub mod doctor;
 pub mod publish;
 pub mod site;
+pub mod skill;
 pub mod stack;
 pub mod status;
 mod support;
@@ -21,4 +22,5 @@ pub use control_plane::{
 };
 pub use publish::{run_publish, PublishRequest};
 pub use site::{run_delete, run_inspect, run_list};
+pub use skill::{run_skill_install, run_skill_show};
 pub use stack::{StackDestroyInput, StackInitInput, StackTeardownInput};

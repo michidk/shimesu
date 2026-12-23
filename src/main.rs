@@ -1,11 +1,13 @@
 //! Binary entry point: parses arguments, resolves configuration, and dispatches to command handlers.
 
 use clap::Parser;
-use shimesu::cli::{Cli, Commands, Output, OutputFormat, SiteCommands, StackCommands};
+use shimesu::cli::{
+    Cli, Commands, Output, OutputFormat, SiteCommands, SkillCommands, StackCommands,
+};
 use shimesu::commands::{
-    run_delete, run_doctor, run_inspect, run_list, run_publish, run_stack_destroy, run_stack_init,
-    run_stack_teardown, run_stack_update, run_status, PublishRequest, StackDestroyInput,
-    StackInitInput, StackTeardownInput,
+    run_delete, run_doctor, run_inspect, run_list, run_publish, run_skill_install, run_skill_show,
+    run_stack_destroy, run_stack_init, run_stack_teardown, run_stack_update, run_status,
+    PublishRequest, StackDestroyInput, StackInitInput, StackTeardownInput,
 };
 use shimesu::config::Config;
 use shimesu::error::ErrorResponse;
@@ -44,6 +46,16 @@ async fn main() -> ExitCode {
 }
 
 async fn run(cli: &Cli, output: &Output) -> shimesu::Result<()> {
+    // Skill commands are local file operations and must work before any installation is configured.
+    match &cli.command {
+        Commands::Skill(SkillCommands::Install { dirs }) => return run_skill_install(output, dirs),
+        Commands::Skill(SkillCommands::Show) => {
+            run_skill_show();
+            return Ok(());
+        }
+        _ => {}
+    }
+
     let config = Config::load(cli)?;
 
     match &cli.command {
@@ -82,5 +94,6 @@ async fn run(cli: &Cli, output: &Output) -> shimesu::Result<()> {
         Commands::Publish { path, site } => {
             run_publish(&config, output, PublishRequest::new(path, site.as_deref())).await
         }
+        Commands::Skill(_) => unreachable!("skill commands return before config loading"),
     }
 }

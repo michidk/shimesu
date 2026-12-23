@@ -45,6 +45,7 @@ There is no hosted control plane, application server, build service, or required
 - `shimesu site delete <slug>` — remove a site and its files
 - `shimesu status` / `shimesu stack status` — show stack health and outputs
 - `shimesu doctor` — verify credentials, stack, S3, and DynamoDB
+- `shimesu skill install` — install the agent skill for AI coding agents
 - `shimesu stack init --domain <domain>` — provision a new installation
 - `shimesu stack update` — apply the current template to an existing stack
 - `shimesu stack destroy --confirm` — delete the regional stack (retains data)
@@ -407,16 +408,15 @@ If you prefer to perform each step manually:
 
 ## AI agent usage
 
-A `SKILL.md` is included in the repository root. It teaches AI agents (Claude, GPT, and compatible assistants running [opencode](https://opencode.ai) or a compatible agent framework) how to use the full shimesu CLI — publishing, site management, stack operations, and diagnostics.
-
-Install the skill once per machine:
+The CLI ships an agent skill ([`skills/shimesu/SKILL.md`](skills/shimesu/SKILL.md)) that teaches Claude Code, Codex, opencode, and other agents that read `SKILL.md` files how to publish and manage sites. It puts the publish path first and marks stack commands as needing operator approval. Install the copy that matches your CLI version:
 
 ```bash
-mkdir -p ~/.agents/skills/shimesu
-cp SKILL.md ~/.agents/skills/shimesu/SKILL.md
+shimesu skill install                       # writes ~/.agents/skills/shimesu and ~/.claude/skills/shimesu
+shimesu skill install --dir ./.claude/skills  # or into a project's skills directory
+shimesu skill show                          # print it, e.g. to paste into another agent
 ```
 
-After installation, load it in any agent session with `/shimesu` or by asking your agent to publish a file. The skill covers the complete command surface, JSON output shapes, slug derivation rules, confirmation flags, and common error recovery.
+Rerun `shimesu skill install` after upgrading the CLI. Then ask your agent to publish something, or invoke `/shimesu`. The `skills/shimesu/` directory follows the standard layout, so skill installers that take a GitHub repository can also install it straight from this repo.
 
 ## Development
 
