@@ -12,6 +12,10 @@ pub enum DoctorCheckName {
     StackOutputs,
     S3Bucket,
     DynamodbTable,
+    /// Cloudflare: installation record readable from the R2 bucket.
+    Installation,
+    /// Cloudflare: routing Worker deployed.
+    Worker,
 }
 
 impl DoctorCheckName {
@@ -23,6 +27,8 @@ impl DoctorCheckName {
             Self::StackOutputs => "stack_outputs",
             Self::S3Bucket => "s3_bucket",
             Self::DynamodbTable => "dynamodb_table",
+            Self::Installation => "installation",
+            Self::Worker => "worker",
         }
     }
 
@@ -34,6 +40,8 @@ impl DoctorCheckName {
             Self::StackOutputs => "Stack outputs",
             Self::S3Bucket => "S3 bucket",
             Self::DynamodbTable => "DynamoDB table",
+            Self::Installation => "Installation record",
+            Self::Worker => "Worker",
         }
     }
 }

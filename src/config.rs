@@ -17,6 +17,22 @@ pub struct InstallationConfig {
     pub region: Option<String>,
 
     pub profile: Option<String>,
+
+    #[serde(default)]
+    pub provider: Option<Provider>,
+
+    /// Cloudflare account ID (cloudflare provider only).
+    #[serde(default)]
+    pub account_id: Option<String>,
+}
+
+/// Cloud provider that hosts an installation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum Provider {
+    #[default]
+    Aws,
+    Cloudflare,
 }
 
 #[derive(Debug, Clone)]
@@ -26,6 +42,11 @@ pub struct Config {
     pub region: Option<String>,
 
     pub profile: Option<String>,
+
+    pub provider: Provider,
+
+    /// Cloudflare account ID; the API token itself is only read from `CLOUDFLARE_API_TOKEN`.
+    pub account_id: Option<String>,
 
     pub json: bool,
 
@@ -57,10 +78,21 @@ fn resolve_config(cli: &crate::cli::Cli, file_config: ConfigFile) -> Config {
         .or_else(|| std::env::var("AWS_PROFILE").ok())
         .or(file_config.installation.profile);
 
+    let provider = cli
+        .provider
+        .or(file_config.installation.provider)
+        .unwrap_or_default();
+
+    let account_id = std::env::var("CLOUDFLARE_ACCOUNT_ID")
+        .ok()
+        .or(file_config.installation.account_id);
+
     Config {
         stack_name,
         region,
         profile,
+        provider,
+        account_id,
         json: cli.json,
         yes: cli.yes,
     }
@@ -157,6 +189,7 @@ mod tests {
             json: false,
             yes: false,
             stack: None,
+            provider: None,
             command: Commands::Site(SiteCommands::List),
         }
     }
@@ -253,6 +286,7 @@ stack_name = "my-stack"
                     stack_name: Some("file-stack".to_string()),
                     region: Some("us-west-2".to_string()),
                     profile: Some("file-profile".to_string()),
+                    ..Default::default()
                 },
             },
         );
@@ -277,6 +311,7 @@ stack_name = "my-stack"
                     stack_name: Some("file-stack".to_string()),
                     region: Some("us-west-1".to_string()),
                     profile: Some("file-profile".to_string()),
+                    ..Default::default()
                 },
             },
         );
@@ -301,5 +336,24 @@ stack_name = "my-stack"
         assert!(config.profile.is_none());
         assert!(!config.json);
         assert!(!config.yes);
+        assert_eq!(config.provider, Provider::Aws);
+    }
+
+    #[test]
+    fn provider_resolves_from_cli_then_file() {
+        let toml_str = r#"
+[installation]
+provider = "cloudflare"
+account_id = "abc123"
+"#;
+        let file: ConfigFile = toml::from_str(toml_str).expect("provider TOML should parse");
+        assert_eq!(file.installation.provider, Some(Provider::Cloudflare));
+
+        let config = resolve_config(&test_cli(), file.clone());
+        assert_eq!(config.provider, Provider::Cloudflare);
+
+        let mut cli = test_cli();
+        cli.provider = Some(Provider::Aws);
+        assert_eq!(resolve_config(&cli, file).provider, Provider::Aws);
     }
 }

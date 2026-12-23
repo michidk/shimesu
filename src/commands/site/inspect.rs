@@ -1,26 +1,23 @@
 //! `site inspect` command: shows one site record.
 
 use crate::cli::Output;
-use crate::commands::site::record::{site_from_item, Site};
-use crate::commands::site::store::{DynamoSiteStore, SiteStore};
-use crate::commands::support::{load_aws_sdk_config, load_stack_outputs};
-use crate::config::Config;
+use crate::commands::cloudflare::CloudflareDataPlane;
+use crate::commands::data_plane::{AwsDataPlane, DataPlane};
+use crate::commands::site::record::{site_from_record, Site};
+use crate::commands::site::store::{SiteRecord, SiteStore};
+use crate::config::{Config, Provider};
 use crate::core::{normalize_slug, validate_slug};
 use crate::error::{Result, ShimesuError};
-use aws_sdk_dynamodb::types::AttributeValue;
-use aws_sdk_dynamodb::Client as DynamoClient;
-use std::collections::HashMap;
 
-fn site_from_lookup(
-    item: Option<&HashMap<String, AttributeValue>>,
-    base_domain: &str,
-    slug: &str,
-) -> Result<Site> {
-    match item {
-        Some(site) => site_from_item(site, base_domain)
-            .ok_or_else(|| ShimesuError::Generic(format!("Site '{slug}' record is malformed"))),
-        None => Err(ShimesuError::NotFound(format!("Site '{slug}' not found"))),
-    }
+fn site_from_lookup(record: Option<SiteRecord>, base_domain: &str, slug: &str) -> Result<Site> {
+    record
+        .map(|record| site_from_record(record, base_domain))
+        .ok_or_else(|| ShimesuError::NotFound(format!("Site '{slug}' not found")))
+}
+
+async fn inspect_site<P: DataPlane>(plane: &P, slug: &str) -> Result<Site> {
+    let record = plane.sites().fetch_site(slug).await?;
+    site_from_lookup(record, plane.base_domain(), slug)
 }
 
 pub async fn run_inspect(config: &Config, output: &Output, slug: &str) -> Result<()> {
@@ -29,14 +26,12 @@ pub async fn run_inspect(config: &Config, output: &Output, slug: &str) -> Result
     validate_slug(slug)?;
     output.progress(&format!("Inspecting site '{slug}'..."));
 
-    let aws_config = load_aws_sdk_config(config).await;
-    let stack_outputs = load_stack_outputs(&aws_config, &config.stack_name).await?;
-    let table_name = stack_outputs.require_table_name()?;
-    let base_domain = stack_outputs.require_base_domain()?;
-    let store = DynamoSiteStore::new(DynamoClient::new(&aws_config), table_name);
-
-    let item = store.fetch_site(slug).await?;
-    let site = site_from_lookup(item.as_ref(), &base_domain, slug)?;
+    let site = match config.provider {
+        Provider::Aws => inspect_site(&AwsDataPlane::load(config).await?, slug).await?,
+        Provider::Cloudflare => {
+            inspect_site(&CloudflareDataPlane::load(config).await?, slug).await?
+        }
+    };
 
     output.render(&site, |out, site| {
         out.header("Site");
@@ -61,32 +56,25 @@ pub async fn run_inspect(config: &Config, output: &Output, slug: &str) -> Result
 mod tests {
     use super::*;
 
-    fn string_attr(value: &str) -> AttributeValue {
-        AttributeValue::S(value.to_string())
-    }
-
     #[test]
-    fn site_from_lookup_returns_not_found_when_item_is_missing() {
+    fn site_from_lookup_returns_not_found_when_record_is_missing() {
         let result = site_from_lookup(None, "example.com", "demo");
 
         assert!(matches!(result, Err(ShimesuError::NotFound(message)) if message.contains("demo")));
     }
 
     #[test]
-    fn site_from_lookup_parses_present_item() {
-        let item = HashMap::from([
-            ("slug".to_string(), string_attr("demo")),
-            (
-                "created_at".to_string(),
-                string_attr("2026-07-19T12:00:00Z"),
-            ),
-            (
-                "updated_at".to_string(),
-                string_attr("2026-07-19T12:05:00Z"),
-            ),
-        ]);
+    fn site_from_lookup_builds_url_for_present_record() {
+        let record = SiteRecord {
+            slug: "demo".to_string(),
+            created_at: "2026-07-19T12:00:00Z".to_string(),
+            updated_at: "2026-07-19T12:05:00Z".to_string(),
+            deployment_id: None,
+            file_count: None,
+            total_bytes: None,
+        };
 
-        let site = site_from_lookup(Some(&item), "example.com", "demo")
+        let site = site_from_lookup(Some(record), "example.com", "demo")
             .unwrap_or_else(|error| panic!("expected site lookup to parse: {error}"));
 
         assert_eq!(site.url, "https://demo.example.com");

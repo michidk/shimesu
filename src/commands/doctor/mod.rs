@@ -171,7 +171,7 @@ async fn run_doctor_checks<B: DoctorBackend>(backend: &B, stack_name: &str) -> D
     DoctorOutput::new(checks)
 }
 
-fn render_doctor_output(output: &Output, doctor_output: &DoctorOutput) -> Result<()> {
+pub(crate) fn render_doctor_output(output: &Output, doctor_output: &DoctorOutput) -> Result<()> {
     output.render(doctor_output, |out, doctor| {
         out.header("Doctor checks");
         for check in &doctor.checks {
@@ -206,7 +206,7 @@ fn render_doctor_check(output: &Output, check: &DoctorCheck) {
     }
 }
 
-fn validate_doctor_output(doctor_output: &DoctorOutput) -> Result<()> {
+pub(crate) fn validate_doctor_output(doctor_output: &DoctorOutput) -> Result<()> {
     let non_passed_check_count = doctor_output
         .checks
         .iter()

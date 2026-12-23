@@ -57,6 +57,8 @@ fn build_status_output_preserves_existing_shape_when_outputs_are_complete() {
         stack_name: "shimesu-prod".to_string(),
         region: Some("us-east-1".to_string()),
         profile: Some("team".to_string()),
+        provider: crate::config::Provider::Aws,
+        account_id: None,
         json: false,
         yes: false,
     };

@@ -32,7 +32,14 @@ Optional config file: `~/.config/shimesu/config.toml`
 stack_name = "shimesu"    # also: env var SHIMESU_STACK
 region     = "eu-central-1"  # set explicitly; omit to let AWS SDK resolve from environment
 # profile  = "my-profile"
+# provider = "cloudflare"   # default "aws"; also --provider / SHIMESU_PROVIDER
+# account_id = "<32 hex>"   # cloudflare only; also CLOUDFLARE_ACCOUNT_ID
 ```
+
+With the Cloudflare provider, the API token is read from `CLOUDFLARE_API_TOKEN`. All commands
+behave the same; `publish` and `site delete` report `invalidation_id: null`, and the `stack` and
+`status` JSON carry `"provider": "cloudflare"` with Cloudflare resource names instead of
+CloudFormation outputs. `--certificate-arn` and `--hosted-zone-id` are AWS-only.
 
 Precedence: **CLI flag > config file > AWS SDK environment resolution**.
 
@@ -50,6 +57,7 @@ Apply to every command:
 --profile <NAME>    AWS profile
 --region  <REGION>  AWS region
 --stack   <NAME>    Stack name
+--provider <aws|cloudflare>  Cloud provider (default aws)
 --json              Result → stdout, diagnostics → stderr
 --yes               Skip confirmation prompts
 ```
@@ -190,6 +198,8 @@ shimesu stack teardown --confirm-data-loss
 | `exceeds size limit` | > 500 MB or > 10,000 files | Reduce content or split |
 | `Stack in ROLLBACK_COMPLETE` | Previous init failed | Delete the failed stack, re-run `stack init` |
 | 404 after publish | Invalidation or DNS not propagated | Wait ~60 s; new subdomains need a few minutes |
+| `Cloudflare authentication failed` | Missing or under-scoped `CLOUDFLARE_API_TOKEN` | Check the token permissions listed in the README |
+| `tls_warning` after Cloudflare `stack init` | Base domain below zone apex, no wildcard certificate | Order an advanced certificate or use the zone apex |
 
 ## AWS CLI fallback
 

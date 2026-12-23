@@ -1,12 +1,12 @@
-//! `site list` command: lists all site records from DynamoDB.
+//! `site list` command: lists all site records.
 
 use crate::cli::Output;
-use crate::commands::site::record::{site_from_item, Site};
-use crate::commands::site::store::{DynamoSiteStore, SiteStore};
-use crate::commands::support::{load_aws_sdk_config, load_stack_outputs};
-use crate::config::Config;
+use crate::commands::cloudflare::CloudflareDataPlane;
+use crate::commands::data_plane::{AwsDataPlane, DataPlane};
+use crate::commands::site::record::{site_from_record, Site};
+use crate::commands::site::store::SiteStore;
+use crate::config::{Config, Provider};
 use crate::error::Result;
-use aws_sdk_dynamodb::Client as DynamoClient;
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -19,11 +19,15 @@ async fn collect_sites<S: SiteStore>(store: &S, base_domain: &str) -> Result<Vec
     let mut sites: Vec<Site> = store
         .scan_sites()
         .await?
-        .iter()
-        .filter_map(|item| site_from_item(item, base_domain))
+        .into_iter()
+        .map(|record| site_from_record(record, base_domain))
         .collect();
     sites.sort_by(|left, right| left.slug.cmp(&right.slug));
     Ok(sites)
+}
+
+async fn list_sites<P: DataPlane>(plane: &P) -> Result<Vec<Site>> {
+    collect_sites(plane.sites(), plane.base_domain()).await
 }
 
 fn site_summary(site: &Site) -> String {
@@ -39,12 +43,10 @@ fn site_summary(site: &Site) -> String {
 pub async fn run_list(config: &Config, output: &Output) -> Result<()> {
     output.progress("Fetching sites...");
 
-    let aws_config = load_aws_sdk_config(config).await;
-    let list_outputs = load_stack_outputs(&aws_config, &config.stack_name)
-        .await?
-        .into_list_outputs()?;
-    let store = DynamoSiteStore::new(DynamoClient::new(&aws_config), list_outputs.table_name);
-    let sites = collect_sites(&store, &list_outputs.base_domain).await?;
+    let sites = match config.provider {
+        Provider::Aws => list_sites(&AwsDataPlane::load(config).await?).await?,
+        Provider::Cloudflare => list_sites(&CloudflareDataPlane::load(config).await?).await?,
+    };
 
     let list_output = SiteListOutput {
         count: sites.len(),
@@ -68,32 +70,22 @@ pub async fn run_list(config: &Config, output: &Output) -> Result<()> {
 mod tests {
     use super::{collect_sites, site_summary};
     use crate::commands::site::store::testing::FakeSiteStore;
-    use crate::commands::site::store::SiteItem;
-    use aws_sdk_dynamodb::types::AttributeValue;
-    use std::collections::HashMap;
+    use crate::commands::site::store::SiteRecord;
 
-    fn item(slug: &str) -> SiteItem {
-        HashMap::from([
-            ("slug".to_string(), AttributeValue::S(slug.to_string())),
-            (
-                "created_at".to_string(),
-                AttributeValue::S("2026-07-19T12:00:00Z".to_string()),
-            ),
-            (
-                "updated_at".to_string(),
-                AttributeValue::S("2026-07-19T12:05:00Z".to_string()),
-            ),
-            ("file_count".to_string(), AttributeValue::N("3".to_string())),
-        ])
+    fn record(slug: &str) -> SiteRecord {
+        SiteRecord {
+            slug: slug.to_string(),
+            created_at: "2026-07-19T12:00:00Z".to_string(),
+            updated_at: "2026-07-19T12:05:00Z".to_string(),
+            deployment_id: None,
+            file_count: Some(3),
+            total_bytes: None,
+        }
     }
 
     #[tokio::test]
-    async fn collect_sites_sorts_by_slug_and_skips_malformed_records() {
-        let malformed = HashMap::from([(
-            "created_at".to_string(),
-            AttributeValue::S("2026-07-19T12:00:00Z".to_string()),
-        )]);
-        let store = FakeSiteStore::with_items(vec![item("zeta"), item("alpha"), malformed]);
+    async fn collect_sites_sorts_by_slug() {
+        let store = FakeSiteStore::with_records(vec![record("zeta"), record("alpha")]);
 
         let sites = collect_sites(&store, "example.com")
             .await
@@ -106,7 +98,7 @@ mod tests {
 
     #[tokio::test]
     async fn site_summary_surfaces_file_count_and_updated_at() {
-        let store = FakeSiteStore::with_items(vec![item("demo")]);
+        let store = FakeSiteStore::with_records(vec![record("demo")]);
         let sites = collect_sites(&store, "example.com")
             .await
             .expect("collect should succeed");

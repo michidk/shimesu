@@ -1,14 +1,15 @@
 <h1 align="center">shimesu</h1>
 
 <p align="center">
-  An open-source, self-hosted static publishing platform for AWS, built for AI-generated artifacts.
+  An open-source, self-hosted static publishing platform for AWS or Cloudflare, built for AI-generated artifacts.
 </p>
 
 <p align="center">
   <a href="#install-the-cli">Install</a> ·
   <a href="#provision-an-installation">Provision</a> ·
   <a href="#publish-content">Publish</a> ·
-  <a href="#aws-resources-and-cost">Costs</a>
+  <a href="#aws-resources-and-cost">Costs</a> ·
+  <a href="#cloudflare-provider">Cloudflare</a>
 </p>
 
 <p align="center">
@@ -286,6 +287,57 @@ Key line items:
 - **ACM certificate** — free
 
 New AWS accounts receive a CloudFront free tier for the first 12 months (1 TB transfer and 10 million requests/month). There is no free tier for Route 53 hosted zones.
+
+## Cloudflare provider
+
+The same CLI can run an installation on Cloudflare instead of AWS. Select it per command with `--provider cloudflare`, with `SHIMESU_PROVIDER=cloudflare`, or in the config file:
+
+```toml
+[installation]
+provider = "cloudflare"
+account_id = "0123456789abcdef0123456789abcdef"   # or CLOUDFLARE_ACCOUNT_ID
+```
+
+The API token is read only from `CLOUDFLARE_API_TOKEN` and is never stored. It needs:
+
+| Scope | Permission | Used for |
+| --- | --- | --- |
+| Account | Workers R2 Storage: Edit | Bucket create/delete, and file and record access through R2's S3 API |
+| Account | Workers Scripts: Edit | Deploying and deleting the routing Worker |
+| Zone | Zone: Read | Finding the zone that contains the base domain |
+| Zone | DNS: Edit | Base-domain and wildcard records |
+| Zone | Workers Routes: Edit | Routing both hosts to the Worker |
+| Zone | SSL and Certificates: Read | Optional; checks wildcard certificate coverage |
+
+The domain's zone must be active on Cloudflare. Provision, publish, and remove exactly as on AWS:
+
+```bash
+export CLOUDFLARE_API_TOKEN=...
+export CLOUDFLARE_ACCOUNT_ID=...
+shimesu --provider cloudflare stack init --domain example.page
+shimesu --provider cloudflare publish ./report.html --yes
+```
+
+`stack init` creates, or reuses on rerun:
+
+| Resource | Purpose | Retention |
+| --- | --- | --- |
+| R2 bucket `<stack>-content` | Site files under `{slug}/`, the landing pages, and metadata under `_meta/` | Kept by `stack destroy`; deleted by `stack teardown` |
+| Worker `<stack>-router` | Maps hosts to bucket prefixes, the same rules as the CloudFront Function | Deleted by `stack destroy` |
+| Worker routes `<base>/*`, `*.<base>/*` | Send both hosts to the Worker | Deleted by `stack destroy` |
+| Proxied `AAAA 100::` DNS records for `<base>` and `*.<base>` | Route traffic into Cloudflare; commented `shimesu:<stack>` | Deleted by `stack destroy` |
+
+Site records are JSON objects at `_meta/sites/<slug>.json` in the bucket, and `_meta/installation.json` records the base domain and proves ownership (R2 has no resource tags). The Worker never serves `_meta/`. Recover data with any S3 client pointed at `https://<account_id>.r2.cloudflarestorage.com`.
+
+Differences from AWS:
+
+- **TLS:** free Universal SSL covers only the zone apex and `*.apex`. A base domain like `static.example.com` also needs `*.static.example.com`, which requires an advanced certificate (Advanced Certificate Manager, about $10/month). `stack init` reports this in `tls_warning`. Using the zone apex as the base domain avoids it.
+- **No invalidation:** the Worker reads R2 on every request, so `invalidation_id` is `null`. Browsers still honor the `Cache-Control` headers set at upload.
+- **No versioning:** R2 does not keep old object versions, so overwritten or deleted files cannot be recovered.
+- **Existing DNS:** `stack init` refuses to replace a DNS record or Worker route it did not create.
+- **Cost:** R2 has no egress fees and includes 10 GB of storage per month for free. Workers are free up to 100,000 requests per day, then need the $5/month paid plan. Idle cost is $0 on the free plans.
+
+See [ADR 0001](docs/adr/0001-cloudflare-provider.md) for the design.
 
 ## Security and data model
 

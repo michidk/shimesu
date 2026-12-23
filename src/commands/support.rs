@@ -12,11 +12,6 @@ use aws_sdk_cloudfront::Client as CloudFrontClient;
 use aws_sdk_dynamodb::types::AttributeValue;
 use std::collections::HashMap;
 
-pub struct ListOutputs {
-    pub table_name: String,
-    pub base_domain: String,
-}
-
 #[derive(Default)]
 pub struct StackOutputs {
     pub table_name: Option<String>,
@@ -162,16 +157,6 @@ impl StackOutputs {
             ShimesuError::Config("Stack is missing required output DistributionDomainName".into())
         })
     }
-
-    pub fn into_list_outputs(self) -> Result<ListOutputs> {
-        let table_name = self.require_table_name()?;
-        let base_domain = self.require_base_domain()?;
-
-        Ok(ListOutputs {
-            table_name,
-            base_domain,
-        })
-    }
 }
 
 #[cfg(test)]
@@ -199,8 +184,8 @@ mod tests {
     }
 
     #[test]
-    fn list_outputs_require_table_name_and_base_domain() {
-        let result = StackOutputs::default().into_list_outputs();
+    fn stack_outputs_require_table_name() {
+        let result = StackOutputs::default().require_table_name();
 
         assert!(matches!(result, Err(ShimesuError::Config(_))));
     }

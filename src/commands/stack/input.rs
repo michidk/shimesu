@@ -50,7 +50,7 @@ impl<'a> StackInitInput<'a> {
         self.certificate_arn
     }
 
-    pub(super) const fn hosted_zone_id(&self) -> Option<&'a str> {
+    pub(crate) const fn hosted_zone_id(&self) -> Option<&'a str> {
         self.hosted_zone_id
     }
 

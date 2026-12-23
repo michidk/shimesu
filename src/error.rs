@@ -39,6 +39,9 @@ pub enum ShimesuError {
     #[error("AWS request throttled: {0}")]
     AwsThrottled(String),
 
+    #[error("Cloudflare authentication failed: {0}")]
+    CloudflareAuth(String),
+
     #[error("Not found: {0}")]
     NotFound(String),
 
@@ -66,6 +69,7 @@ impl ShimesuError {
             ShimesuError::Config(_) => ExitCode::Config,
             ShimesuError::AwsAuth(_) => ExitCode::AwsAuth,
             ShimesuError::AwsThrottled(_) => ExitCode::AwsThrottled,
+            ShimesuError::CloudflareAuth(_) => ExitCode::AwsAuth,
             ShimesuError::NotFound(_) => ExitCode::NotFound,
             ShimesuError::Validation(_) => ExitCode::Validation,
             ShimesuError::Timeout(_) => ExitCode::Timeout,
@@ -82,6 +86,7 @@ impl ShimesuError {
             ShimesuError::Config(_) => "config",
             ShimesuError::AwsAuth(_) => "aws_auth",
             ShimesuError::AwsThrottled(_) => "aws_throttled",
+            ShimesuError::CloudflareAuth(_) => "cloudflare_auth",
             ShimesuError::NotFound(_) => "not_found",
             ShimesuError::Validation(_) => "validation",
             ShimesuError::Timeout(_) => "timeout",

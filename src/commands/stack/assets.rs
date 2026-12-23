@@ -7,12 +7,12 @@ use sha2::{Digest, Sha256};
 use crate::commands::aws_error::map_sdk_error;
 use crate::error::Result;
 
-pub(super) struct LandingAsset {
+pub(crate) struct LandingAsset {
     pub key: &'static str,
     pub bytes: &'static [u8],
 }
 
-pub(super) const LANDING_ASSETS: &[LandingAsset] = &[
+pub(crate) const LANDING_ASSETS: &[LandingAsset] = &[
     LandingAsset {
         key: "_shimesu/index.html",
         bytes: include_bytes!("../../../static/index.html"),
@@ -23,7 +23,7 @@ pub(super) const LANDING_ASSETS: &[LandingAsset] = &[
     },
 ];
 
-pub(super) async fn upload_landing_assets(client: &S3Client, bucket_name: &str) -> Result<()> {
+pub(crate) async fn upload_landing_assets(client: &S3Client, bucket_name: &str) -> Result<()> {
     for asset in LANDING_ASSETS {
         let sha256 = hex::encode(Sha256::digest(asset.bytes));
 

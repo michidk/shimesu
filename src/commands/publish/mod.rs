@@ -1,16 +1,13 @@
 //! `publish` command: uploads a file, directory, or zip archive to a site prefix.
 
 use crate::cli::{confirm, confirmation_mode, ConfirmationMode, Output};
-use crate::commands::content_store::S3ContentStore;
+use crate::commands::cloudflare::CloudflareDataPlane;
+use crate::commands::data_plane::{AwsDataPlane, DataPlane};
 use crate::commands::publish::inputs::{prepare_deployment, PreparedDeployment};
 use crate::commands::publish::sync::{sync_site_files, SyncSummary};
-use crate::commands::site::store::{DynamoSiteStore, SiteStore, SiteUpsert};
-use crate::commands::support::{invalidate_site, load_aws_sdk_config, load_stack_outputs};
-use crate::config::Config;
+use crate::commands::site::store::{SiteStore, SiteUpsert};
+use crate::config::{Config, Provider};
 use crate::error::Result;
-use aws_sdk_cloudfront::Client as CloudFrontClient;
-use aws_sdk_dynamodb::Client as DynamoClient;
-use aws_sdk_s3::Client as S3Client;
 use chrono::Utc;
 use serde::Serialize;
 use std::path::Path;
@@ -38,7 +35,8 @@ pub struct PublishOutput {
     pub skipped: usize,
     pub deleted: usize,
     pub updated_at: String,
-    pub invalidation_id: String,
+    /// `null` on providers without an edge cache to invalidate (Cloudflare).
+    pub invalidation_id: Option<String>,
 }
 
 pub async fn run_publish(
@@ -53,14 +51,29 @@ pub async fn run_publish(
         prepared.slug
     ));
 
-    let aws_config = load_aws_sdk_config(config).await;
-    let stack_outputs = load_stack_outputs(&aws_config, &config.stack_name).await?;
-    let table_name = stack_outputs.require_table_name()?;
-    let bucket_name = stack_outputs.require_bucket_name()?;
-    let base_domain = stack_outputs.require_base_domain()?;
-    let distribution_id = stack_outputs.require_distribution_id()?;
-    let site_store = DynamoSiteStore::new(DynamoClient::new(&aws_config), table_name);
+    match config.provider {
+        Provider::Aws => {
+            publish(&AwsDataPlane::load(config).await?, config, output, prepared).await
+        }
+        Provider::Cloudflare => {
+            publish(
+                &CloudflareDataPlane::load(config).await?,
+                config,
+                output,
+                prepared,
+            )
+            .await
+        }
+    }
+}
 
+async fn publish<P: DataPlane>(
+    plane: &P,
+    config: &Config,
+    output: &Output,
+    prepared: PreparedDeployment,
+) -> Result<()> {
+    let site_store = plane.sites();
     if site_store.site_exists(&prepared.slug).await? {
         match confirmation_mode(
             config.yes,
@@ -79,11 +92,10 @@ pub async fn run_publish(
             }
         }
     }
-    let store = S3ContentStore::new(S3Client::new(&aws_config), bucket_name);
-    let sync = sync_site_files(&store, &prepared.slug, &prepared.files, output).await?;
+    let sync = sync_site_files(plane.content(), &prepared.slug, &prepared.files, output).await?;
     let deployment_id = Ulid::generate().to_string();
     let updated_at = Utc::now().to_rfc3339();
-    let url = format!("https://{}.{}", prepared.slug, base_domain);
+    let url = format!("https://{}.{}", prepared.slug, plane.base_domain());
     site_store
         .record_deployment(&SiteUpsert {
             slug: &prepared.slug,
@@ -95,14 +107,7 @@ pub async fn run_publish(
         })
         .await?;
 
-    let cloudfront_client = CloudFrontClient::new(&aws_config);
-    let invalidation_id = invalidate_site(
-        &cloudfront_client,
-        &distribution_id,
-        &prepared.slug,
-        &deployment_id,
-    )
-    .await?;
+    let invalidation_id = plane.invalidate(&prepared.slug, &deployment_id).await?;
     emit_result(
         output,
         prepared,
@@ -121,7 +126,7 @@ fn emit_result(
     url: String,
     deployment_id: String,
     updated_at: String,
-    invalidation_id: String,
+    invalidation_id: Option<String>,
 ) -> Result<()> {
     let file_count = prepared.file_count();
     let result = PublishOutput {

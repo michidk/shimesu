@@ -133,9 +133,7 @@ pub(super) fn certificate_config(config: &Config) -> Config {
     Config {
         stack_name: config.stack_name.clone(),
         region: Some(CERTIFICATE_REGION.to_string()),
-        profile: config.profile.clone(),
-        json: config.json,
-        yes: config.yes,
+        ..config.clone()
     }
 }
 

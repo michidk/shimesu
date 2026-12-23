@@ -11,7 +11,7 @@ const DELETE_BATCH_SIZE: usize = 1_000;
 const HTML_CACHE_CONTROL: &str = "public, max-age=60";
 const ASSET_CACHE_CONTROL: &str = "public, max-age=86400";
 
-pub(super) fn cache_control_for(content_type: &str) -> &'static str {
+pub(crate) fn cache_control_for(content_type: &str) -> &'static str {
     if content_type == "text/html" {
         HTML_CACHE_CONTROL
     } else {
@@ -19,7 +19,7 @@ pub(super) fn cache_control_for(content_type: &str) -> &'static str {
     }
 }
 
-pub(super) trait ContentStore: Sync {
+pub(crate) trait ContentStore: Sync {
     async fn list_keys(&self, prefix: &str) -> Result<Vec<String>>;
     async fn head_sha256(&self, key: &str) -> Result<Option<String>>;
     async fn upload(&self, file: &PreparedFile) -> Result<()>;
@@ -27,13 +27,13 @@ pub(super) trait ContentStore: Sync {
     async fn delete_keys(&self, keys: &[String]) -> Result<()>;
 }
 
-pub(super) struct S3ContentStore {
+pub(crate) struct S3ContentStore {
     client: S3Client,
     bucket: String,
 }
 
 impl S3ContentStore {
-    pub(super) fn new(client: S3Client, bucket: String) -> Self {
+    pub(crate) fn new(client: S3Client, bucket: String) -> Self {
         Self { client, bucket }
     }
 }
@@ -171,7 +171,7 @@ mod tests {
 }
 
 #[cfg(test)]
-pub(super) mod testing {
+pub(crate) mod testing {
     use super::*;
     use std::collections::BTreeMap;
     use std::sync::Mutex;

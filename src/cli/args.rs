@@ -4,7 +4,7 @@ use clap::{Parser, Subcommand};
 
 #[derive(Parser, Debug)]
 #[command(name = "shimesu")]
-#[command(about = "Self-hosted static publishing platform for AWS")]
+#[command(about = "Self-hosted static publishing platform for AWS and Cloudflare")]
 #[command(version)]
 pub struct Cli {
     /// AWS profile to use
@@ -23,9 +23,13 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub yes: bool,
 
-    /// CloudFormation stack name
+    /// Installation name (CloudFormation stack name on AWS, resource name prefix on Cloudflare)
     #[arg(long, global = true, env = "SHIMESU_STACK")]
     pub stack: Option<String>,
+
+    /// Cloud provider hosting the installation [default: aws]
+    #[arg(long, global = true, env = "SHIMESU_PROVIDER", value_enum)]
+    pub provider: Option<crate::config::Provider>,
 
     #[command(subcommand)]
     pub command: Commands,
@@ -36,11 +40,11 @@ pub enum Commands {
     /// Show stack status and connection info
     Status,
 
-    /// Manage the installation CloudFormation stack
+    /// Manage the installation (CloudFormation stacks on AWS, R2 + Worker on Cloudflare)
     #[command(subcommand)]
     Stack(StackCommands),
 
-    /// Verify AWS credentials, stack health, and backend access
+    /// Verify credentials, installation health, and backend access
     Doctor,
 
     /// Manage sites
@@ -88,11 +92,11 @@ pub enum StackCommands {
         #[arg(long)]
         domain: String,
 
-        /// Existing ACM certificate ARN in us-east-1 (advanced override)
+        /// Existing ACM certificate ARN in us-east-1 (AWS only, advanced override)
         #[arg(long)]
         certificate_arn: Option<String>,
 
-        /// Route 53 hosted zone ID for automatic DNS records (omit for external DNS)
+        /// Route 53 hosted zone ID for automatic DNS records (AWS only; omit for external DNS)
         #[arg(long)]
         hosted_zone_id: Option<String>,
     },
@@ -259,6 +263,15 @@ mod tests {
             cli.command,
             Commands::Publish { ref site, .. } if site.as_deref() == Some("docs")
         ));
+    }
+
+    #[test]
+    fn provider_flag_parses_cloudflare() {
+        let cli = Cli::try_parse_from(["shimesu", "--provider", "cloudflare", "status"])
+            .expect("provider flag should parse");
+
+        assert_eq!(cli.provider, Some(crate::config::Provider::Cloudflare));
+        assert!(Cli::try_parse_from(["shimesu", "--provider", "gcp", "status"]).is_err());
     }
 
     #[test]

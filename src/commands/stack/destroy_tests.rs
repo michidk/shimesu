@@ -12,6 +12,8 @@ fn test_config() -> Config {
         stack_name: "test-stack".to_string(),
         region: Some("us-east-1".to_string()),
         profile: None,
+        provider: crate::config::Provider::Aws,
+        account_id: None,
         json: false,
         yes: false,
     }

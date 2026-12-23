@@ -12,7 +12,7 @@ Use **MUST**, **SHOULD**, and **MAY** in their usual normative sense.
 
 ### Elevator pitch
 
-This project is an open-source, self-hostable static publishing platform for AWS. A user brings an AWS account and a domain, deploys two coordinated CloudFormation stacks, and then uses a simple CLI to publish static artifacts to site-specific subdomains. It should make the useful parts of S3, CloudFront, DNS, TLS, and basic traffic reporting accessible to humans and AI agents without requiring them to assemble or operate those services manually.
+This project is an open-source, self-hostable static publishing platform for AWS, with Cloudflare as a second provider (see `docs/adr/0001-cloudflare-provider.md`). On AWS, a user brings an AWS account and a domain, deploys two coordinated CloudFormation stacks, and then uses a simple CLI to publish static artifacts to site-specific subdomains. It should make the useful parts of S3, CloudFront, DNS, TLS, and basic traffic reporting accessible to humans and AI agents without requiring them to assemble or operate those services manually.
 
 Typical content includes:
 
@@ -61,11 +61,13 @@ Treat the following as current product decisions, not suggestions:
 - Publishing supports both a single file and a directory tree.
 - Published content is served over HTTPS.
 - The default hosting path is static-only. Do not execute uploaded code on the server.
-- AWS is the only required cloud target for the MVP. Do not add a generic multi-cloud abstraction prematurely.
+- AWS is the primary cloud target. Cloudflare is the only other provider (ADR 0001). Provider-specific code sits behind the `ControlPlane` and `DataPlane` traits in `src/commands`; do not add further providers without a new ADR.
 - Basic deployment visibility is in scope: users should be able to discover what sites exist, where they are available, and what was most recently deployed.
 - Traffic statistics are desirable, but the core publish path takes priority. Do not delay a working publisher to build sophisticated analytics.
 
 ## Settled implementation decisions
+
+The decisions below describe the AWS provider. The Cloudflare provider's equivalents (R2, a routing Worker, site records as JSON objects in R2, REST provisioning) are recorded in `docs/adr/0001-cloudflare-provider.md`.
 
 These decisions are reflected in the current codebase. Treat them as constraints. Reopening any of them requires an explicit ADR.
 
@@ -96,7 +98,7 @@ Do not add these without an explicit scope change:
 - a visual editor or content-management system;
 - custom domains per site beyond the installation's site subdomains;
 - real-time analytics pipelines;
-- multi-cloud support;
+- providers beyond AWS and Cloudflare;
 - containers, virtual machines, relational databases, search clusters, or always-on workers.
 
 ## Preferred starting architecture

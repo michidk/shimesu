@@ -11,7 +11,7 @@ use tokio::time::{interval, timeout};
 use super::aws_error::{map_stack_describe_error, map_stack_describe_sdk_error};
 use crate::error::{Result, ShimesuError};
 
-mod assets;
+pub(crate) mod assets;
 mod certificate;
 mod certificate_dns;
 mod certificate_ownership;
